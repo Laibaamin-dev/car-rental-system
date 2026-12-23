@@ -1,0 +1,116 @@
+name: Build Windows EXE
+
+# Runs automatically on every push and pull request, and can also be started by hand
+# from the Actions tab (Run workflow). A tag such as v1.0 also publishes a GitHub Release.
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed only to attach the exe to a Release
+
+jobs:
+  # ---------------------------------------------------------------- 1. unit tests
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Run JUnit tests
+        run: mvn -B test
+
+      - name: Save test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: target/surefire-reports
+
+  # ------------------------------------------------------------ 2. build the exe
+  build-exe:
+    name: Build Windows EXE
+    needs: test
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Build the jar
+        run: mvn -B -DskipTests package
+
+      - name: Collect the application jar
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force target\jpackage-input | Out-Null
+          $jar = Get-ChildItem target -Filter "*.jar" |
+                 Where-Object { $_.Name -notmatch "sources|javadoc|original" } |
+                 Select-Object -First 1
+          if (-not $jar) { throw "No jar was produced by Maven" }
+          Copy-Item $jar.FullName target\jpackage-input\
+          "JAR_NAME=$($jar.Name)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      # Portable version: a folder with ObsidianRentals.exe and its own Java runtime.
+      # Nothing has to be installed on the target PC.
+      - name: Create portable EXE (app-image)
+        shell: pwsh
+        run: |
+          jpackage --type app-image `
+            --name ObsidianRentals `
+            --input target\jpackage-input `
+            --main-jar $env:JAR_NAME `
+            --main-class carrental.Main `
+            --app-version 1.0.0 `
+            --dest dist
+          Compress-Archive -Path dist\ObsidianRentals -DestinationPath dist\ObsidianRentals-portable-windows.zip
+
+      # Installer version (Setup .exe). Needs WiX, which the windows-2022 runner already has.
+      # It installs per user so the program can save carrental-data.dat next to itself.
+      - name: Create installer EXE
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          jpackage --type exe `
+            --name ObsidianRentals `
+            --input target\jpackage-input `
+            --main-jar $env:JAR_NAME `
+            --main-class carrental.Main `
+            --app-version 1.0.0 `
+            --win-per-user-install `
+            --win-menu `
+            --win-shortcut `
+            --win-dir-chooser `
+            --dest dist\installer
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ObsidianRentals-windows
+          path: |
+            dist/ObsidianRentals-portable-windows.zip
+            dist/installer/*.exe
+          if-no-files-found: error
+
+      - name: Publish a GitHub Release (only for tags like v1.0)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/ObsidianRentals-portable-windows.zip
+            dist/installer/*.exe

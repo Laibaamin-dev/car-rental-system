@@ -1,0 +1,16 @@
+Obsidian Rentals - unit test run (2026-12-23)
+JUnit 4.13.2, JDK 21.0.13.1
+
+carrental.model.ModelTest                    10 tests
+carrental.service.AuthenticationTest         6 tests
+carrental.service.VehicleServiceTest         25 tests
+carrental.service.CustomerServiceTest        14 tests
+carrental.service.BookingServiceTest         29 tests
+carrental.service.ReturnServiceTest          15 tests
+carrental.service.ReportServiceTest          13 tests
+carrental.service.PersistenceTest            9 tests
+
+JUnit version 4.13.2
+........................................................................................................................Could not read /tmp/junit4651869850565044484/test-data.dat, starting with sample data: java.io.StreamCorruptedException: invalid stream header: 74686973
+Time: 0.589
+OK (121 tests)

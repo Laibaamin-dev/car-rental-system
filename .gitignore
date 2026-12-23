@@ -1,0 +1,9 @@
+# Maven and NetBeans build output
+target/
+nbproject/private/
+nb-configuration.xml
+nbactions.xml
+
+# data file the program creates when you run it
+carrental-data.dat
+bookings-report.csv
